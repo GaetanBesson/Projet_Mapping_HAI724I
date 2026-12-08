@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.pyc
+
+# Fichiers de sauvegarde d'Emacs
+*~
+\#*\#
+
+# Résultats produits par SamReader
+results/
+*.fasta
+
+# Fichiers SAM : trop lourds, sauf le petit fichier de test
+*.sam
+!data/test.sam
