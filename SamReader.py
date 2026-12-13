@@ -203,6 +203,38 @@ def report_q3(stats, args):
                      f"moyenne {round(sum(values) / len(values), 2)}")
     return lines
 
+MAPQ_CLASSES = [(0, 0), (1, 29), (30, 59), (60, 255)]   # <- REMPLACER si vous voulez d'autres classes
+
+def init_q4(stats):
+    # Q4 : compteur MAPQ -> nombre de reads, et somme pour la moyenne
+    stats["mapq_counts"] = {}
+    stats["mapq_sum"] = 0
+    stats["mapq_n"] = 0
+
+def update_q4(stats, record, args):
+    # Seulement les lignes principales mappées (le MAPQ d'un read non mappé n'a pas de sens)
+    if record["flag"] & 4 or record["flag"] & 256 or record["flag"] & 2048:
+        return
+    mapq = record["mapq"]
+    stats["mapq_counts"][mapq] = stats["mapq_counts"].get(mapq, 0) + 1
+    stats["mapq_sum"] += mapq
+    stats["mapq_n"] += 1
+
+def report_q4(stats, args):
+    # Q4 : MAPQ moyen puis répartition par classe
+    counts = stats["mapq_counts"]
+    n = stats["mapq_n"]
+    lines = ["=== Q4 : avec quelle qualité les reads sont-ils mappés ? ===",
+             f"Reads mappés pris en compte : {n}"]
+    if n:
+        lines.append(f"MAPQ moyen : {round(stats['mapq_sum'] / n, 2)}")
+    lines.append("classe MAPQ\tnombre\t%")
+    for low, high in MAPQ_CLASSES:
+        nb = sum(c for m, c in counts.items() if low <= m <= high)
+        lines.append(f"{low}-{high}\t{nb}\t{percent(nb, n)}")
+    return lines
+
+
 def passes_filters(record, args):
     # Filtres de sélection (version provisoire : tout est accepté, à remplacer par Milena)
     return True
@@ -213,7 +245,8 @@ def analyse_sam(path, args):
     stats = {}
     init_q1(stats)
     init_q2(stats)
-    init_q3(stats)  
+    init_q3(stats)
+    init_q4(stats)  
 
     # Parcours unique du fichier : chaque record est transmis à chaque module
     with open(path) as sam_file:
@@ -226,6 +259,7 @@ def analyse_sam(path, args):
             update_q1(stats, record, args)
             update_q2(stats, record, args)
             update_q3(stats, record, args)    # nouveau
+            update_q4(stats, record, args)    # nouveau
     return stats
 
 
@@ -234,7 +268,8 @@ def write_report(stats, args):
     lines = []
     lines += report_q1(stats, args)
     lines += report_q2(stats, args)
-    lines += report_q3(stats, args) 
+    lines += report_q3(stats, args)
+    lines += report_q4(stats, args) 
     text = "\n".join(lines) + "\n"
 
     # Affichage dans le terminal, ou écriture dans le fichier demandé par -o
