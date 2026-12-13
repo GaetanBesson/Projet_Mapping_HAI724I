@@ -63,6 +63,11 @@ def init_q1(stats):
     stats["nb_reads"] = 0
     stats["nb_mapped"] = 0
     stats["nb_unmapped"] = 0
+    stats["nb_pairs"] = 0
+    stats["nb_pairs_both_mapped"] = 0
+    stats["nb_proper_pairs"] = 0
+    stats["nb_pairs_one_mapped"] = 0
+    stats["nb_pairs_none_mapped"] = 0
 
 
 def update_q1(stats, record, args):
@@ -84,6 +89,20 @@ def update_q1(stats, record, args):
     else:
         stats["nb_mapped"] += 1
 
+        # Paires : chaque paire est comptée une seule fois, depuis son premier read (bit 64)
+    if flag & 1 and flag & 64:
+        stats["nb_pairs"] += 1
+        read_unmapped = flag & 4
+        mate_unmapped = flag & 8
+        if not read_unmapped and not mate_unmapped:
+            stats["nb_pairs_both_mapped"] += 1
+            if flag & 2:
+                stats["nb_proper_pairs"] += 1
+        elif read_unmapped and mate_unmapped:
+            stats["nb_pairs_none_mapped"] += 1
+        else:
+            stats["nb_pairs_one_mapped"] += 1
+
 
 def percent(part, total):
     # Pourcentage arrondi à 2 décimales, protégé contre la division par zéro
@@ -95,6 +114,7 @@ def percent(part, total):
 def report_q1(stats, args):
     # Q1 : section du rapport
     reads = stats["nb_reads"]
+    pairs = stats["nb_pairs"]
     return [
         "=== Q1 : combien de reads sont mappés ? ===",
         f"Lignes d'alignement lues : {stats['nb_lines']}",
@@ -103,6 +123,12 @@ def report_q1(stats, args):
         f"Reads (lignes principales) : {reads}",
         f"  mappés : {stats['nb_mapped']} ({percent(stats['nb_mapped'], reads)} %)",
         f"  non mappés : {stats['nb_unmapped']} ({percent(stats['nb_unmapped'], reads)} %)",
+        "--- Paires ---",
+        f"Paires de reads : {pairs}",
+        f"  les deux reads mappés : {stats['nb_pairs_both_mapped']} ({percent(stats['nb_pairs_both_mapped'], pairs)} %)",
+        f"    dont paires correctes (bit 2) : {stats['nb_proper_pairs']} ({percent(stats['nb_proper_pairs'], pairs)} %)",
+        f"  un seul read mappé : {stats['nb_pairs_one_mapped']} ({percent(stats['nb_pairs_one_mapped'], pairs)} %)",
+        f"  aucun read mappé : {stats['nb_pairs_none_mapped']} ({percent(stats['nb_pairs_none_mapped'], pairs)} %)",
     ]
 
 def passes_filters(record, args):
