@@ -54,27 +54,68 @@ def parse_sam_line(line):
         "seq": columns[9],
     }
     return record
-        
+def init_q1(stats):
+    # Q1 : création des compteurs (pour l'instant : nombre total de lignes)
+    stats["nb_lines"] = 0
 
-def main(argv):
-    # Lecture des options de la ligne de commande
 
-    args = parse_arguments(argv)
-        # Vérification du fichier d'entrée
-    check_input_file(args.input)
-    print("Fichier valide :", args.input)
+def update_q1(stats, record, args):
+    # Q1 : mise à jour des compteurs pour un record
+    stats["nb_lines"] += 1
 
-        # Lecture du fichier et découpage de chaque ligne d'alignement (provisoire)
-    nb_records = 0
-    with open(args.input) as sam_file:
+
+def report_q1(stats, args):
+    # Q1 : lignes de texte de la section du rapport
+    return ["Lignes d'alignement analysées : " + str(stats["nb_lines"])]
+
+
+def passes_filters(record, args):
+    # Filtres de sélection (version provisoire : tout est accepté, à remplacer par Milena)
+    return True
+
+
+def analyse_sam(path, args):
+    # Création des compteurs de chaque module d'analyse
+    stats = {}
+    init_q1(stats)
+
+    # Parcours unique du fichier : chaque record est transmis à chaque module
+    with open(path) as sam_file:
         for line in sam_file:
             if line.startswith("@"):
                 continue
             record = parse_sam_line(line)
-            nb_records += 1
-            if nb_records == 1:
-                print(record)
-    print("Nombre de lignes d'alignement :", nb_records)
+            if not passes_filters(record, args):
+                continue
+            update_q1(stats, record, args)
+    return stats
+
+
+def write_report(stats, args):
+    # Assemblage des sections du rapport
+    lines = []
+    lines += report_q1(stats, args)
+    text = "\n".join(lines) + "\n"
+
+    # Affichage dans le terminal, ou écriture dans le fichier demandé par -o
+    if args.output is None:
+        print(text, end="")
+    else:
+        out_dir = os.path.dirname(args.output)
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
+        with open(args.output, "w") as out_file:
+            out_file.write(text)
+
+def main(argv):
+    # Lecture des options et vérification du fichier d'entrée
+    args = parse_arguments(argv)
+    check_input_file(args.input)
+
+    # Analyse du fichier puis production du rapport
+    stats = analyse_sam(args.input, args)
+    write_report(stats, args)
+
 
 if __name__ == "__main__":
     main(sys.argv[1:])
