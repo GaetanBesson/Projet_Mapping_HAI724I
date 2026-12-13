@@ -9,6 +9,21 @@ import sys
 import argparse
 import os
 
+# Signification de chaque bit du FLAG (spécification SAMv1, section 1.4)
+FLAG_BITS = [
+    (1, "apparié"),
+    (2, "paire correcte"),
+    (4, "non mappé"),
+    (8, "mate non mappé"),
+    (16, "brin reverse"),
+    (32, "mate brin reverse"),
+    (64, "1er de la paire"),
+    (128, "2e de la paire"),
+    (256, "secondaire"),
+    (512, "échec contrôle qualité"),
+    (1024, "duplicat PCR ou optique"),
+    (2048, "supplémentaire"),
+]
 
 def parse_arguments(argv):
     # Définition des options acceptées par le script (-h est ajouté automatiquement)
@@ -108,7 +123,7 @@ def percent(part, total):
     # Pourcentage arrondi à 2 décimales, protégé contre la division par zéro
     if total == 0:
         return 0.0
-    return round(100 * part / total, 2)
+    return round(100 * part / total, 4)
 
 
 def report_q1(stats, args):
@@ -135,21 +150,28 @@ def init_q2(stats):
     # Q2 : compteur du nombre de lignes pour chaque valeur de FLAG
     stats["flag_counts"] = {}
 
+def describe_flag(flag):
+    # Traduction d'un FLAG en liste des propriétés dont le bit est présent
+    meanings = []
+    for bit, meaning in FLAG_BITS:
+        if flag & bit:
+            meanings.append(meaning)
+    return ", ".join(meanings)
 
 def update_q2(stats, record, args):
     # Q2 : ajout de la ligne au compteur de son FLAG (création du compteur si FLAG nouveau)
     flag = record["flag"]
     stats["flag_counts"][flag] = stats["flag_counts"].get(flag, 0) + 1
 
-
 def report_q2(stats, args):
-    # Q2 : tableau des FLAG, du plus fréquent au moins fréquent
+    # Q2 : tableau des FLAG, du plus fréquent au moins fréquent, avec leur traduction
     counts = stats["flag_counts"]
     total = sum(counts.values())
     lines = ["=== Q2 : comment les reads sont-ils mappés ? ===",
-             "FLAG\tnombre\t%"]
+             "FLAG\tbinaire\tnombre\t%\tsignification"]
     for flag in sorted(counts, key=counts.get, reverse=True):
-        lines.append(f"{flag}\t{counts[flag]}\t{percent(counts[flag], total)}")
+        lines.append(f"{flag}\t{format(flag, '012b')}\t{counts[flag]}\t"
+                     f"{percent(counts[flag], total)}\t{describe_flag(flag)}")
     return lines
 
 def passes_filters(record, args):
