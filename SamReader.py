@@ -37,14 +37,46 @@ def check_input_file(path):
             if len(columns) < 11:
                 sys.exit(f"Erreur : '{path}' n'est pas au format SAM (moins de 11 colonnes).")
             break
+
+def parse_sam_line(line):
+    # Découpage de la ligne en colonnes (séparateur : tabulation)
+    columns = line.rstrip("\n").split("\t")
+
+    # Construction du record partagé par tous les modules d'analyse
+    record = {
+        "qname": columns[0],
+        "flag": int(columns[1]),
+        "rname": columns[2],
+        "pos": int(columns[3]),
+        "mapq": int(columns[4]),
+        "cigar": columns[5],
+        "rnext": columns[6],
+        "seq": columns[9],
+    }
+    return record
         
 
 def main(argv):
     # Lecture des options de la ligne de commande
+
     args = parse_arguments(argv)
         # Vérification du fichier d'entrée
     check_input_file(args.input)
     print("Fichier valide :", args.input)
 
+        # Lecture du fichier et découpage de chaque ligne d'alignement (provisoire)
+    nb_records = 0
+    with open(args.input) as sam_file:
+        for line in sam_file:
+            if line.startswith("@"):
+                continue
+            record = parse_sam_line(line)
+            nb_records += 1
+            if nb_records == 1:
+                print(record)
+    print("Nombre de lignes d'alignement :", nb_records)
+
 if __name__ == "__main__":
     main(sys.argv[1:])
+
+
