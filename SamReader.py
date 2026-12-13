@@ -8,6 +8,8 @@ __date__ = "2026-12-08"
 import sys
 import argparse
 import os
+import re
+
 
 # Signification de chaque bit du FLAG (spécification SAMv1, section 1.4)
 FLAG_BITS = [
@@ -234,6 +236,70 @@ def report_q4(stats, args):
         lines.append(f"{low}-{high}\t{nb}\t{percent(nb, n)}")
     return lines
 
+def parse_cigar(cigar):
+    # "5S95M" -> [(5, "S"), (95, "M")]
+    return [(int(n), op) for n, op in re.findall(r"(\d+)([MIDNSHP=X])", cigar)]
+
+def mapping_status(record):
+    # Statut d'un read selon son FLAG et son CIGAR
+    if record["flag"] & 4 or record["cigar"] == "*":
+        return "non mappé"
+    ops = {op for n, op in parse_cigar(record["cigar"])}
+    if ops <= {"M", "=", "X"}:     # <- votre définition de "entièrement mappé" (à justifier dans le rapport)
+        return "entièrement mappé"
+    return "partiellement mappé"
+
+def init_cigar(stats):
+    stats["status_counts"] = {"entièrement mappé": 0, "partiellement mappé": 0, "non mappé": 0}
+    stats["cigar_ops"] = {}            # opération CIGAR -> nombre total de bases
+    stats["pending_mates"] = {}        # qname -> statut du 1er read vu, en attente de son mate
+    stats["pair_status_counts"] = {}   # "statut read A / statut read B" -> nombre de paires
+
+def update_cigar(stats, record, args):
+    # Seulement les lignes principales (un read = une ligne)
+    if record["flag"] & 256 or record["flag"] & 2048:
+        return
+    status = mapping_status(record)
+    stats["status_counts"][status] += 1
+
+    # Total des bases pour chaque opération CIGAR
+    if status != "non mappé":
+        for n, op in parse_cigar(record["cigar"]):
+            stats["cigar_ops"][op] = stats["cigar_ops"].get(op, 0) + n
+
+    # Paires : les deux reads ont le même qname. On garde le statut du premier vu,
+    # et quand le second arrive on compte la combinaison des deux statuts.
+    if record["flag"] & 1:
+        name = record["qname"]
+        if name in stats["pending_mates"]:
+            other = stats["pending_mates"].pop(name)
+            pair = " / ".join(sorted([status, other]))
+            stats["pair_status_counts"][pair] = stats["pair_status_counts"].get(pair, 0) + 1
+        else:
+            stats["pending_mates"][name] = status
+
+def report_cigar(stats, args):
+    reads = sum(stats["status_counts"].values())
+    lines = ["=== Analyse des CIGAR : reads mal mappés ==="]
+    for status, nb in stats["status_counts"].items():
+        lines.append(f"{status} : {nb} ({percent(nb, reads)} %)")
+
+    lines.append("Bases par opération CIGAR :")
+    total = sum(stats["cigar_ops"].values())
+    for op in sorted(stats["cigar_ops"]):
+        nb = stats["cigar_ops"][op]
+        lines.append(f"  {op} : {nb} ({percent(nb, total)} %)")
+
+    lines.append("--- Paires par statut des deux reads ---")
+    pairs = sum(stats["pair_status_counts"].values())
+    for pair in sorted(stats["pair_status_counts"]):
+        nb = stats["pair_status_counts"][pair]
+        lines.append(f"{pair} : {nb} ({percent(nb, pairs)} %)")
+    if stats["pending_mates"]:
+        lines.append(f"Reads dont le mate est absent du fichier : {len(stats['pending_mates'])}")
+    return lines
+
+
 
 def passes_filters(record, args):
     # Filtres de sélection (version provisoire : tout est accepté, à remplacer par Milena)
@@ -246,7 +312,8 @@ def analyse_sam(path, args):
     init_q1(stats)
     init_q2(stats)
     init_q3(stats)
-    init_q4(stats)  
+    init_q4(stats)
+    init_cigar(stats)  
 
     # Parcours unique du fichier : chaque record est transmis à chaque module
     with open(path) as sam_file:
@@ -260,6 +327,7 @@ def analyse_sam(path, args):
             update_q2(stats, record, args)
             update_q3(stats, record, args)    # nouveau
             update_q4(stats, record, args)    # nouveau
+            update_cigar(stats, record, args) # nouveau
     return stats
 
 
@@ -269,7 +337,8 @@ def write_report(stats, args):
     lines += report_q1(stats, args)
     lines += report_q2(stats, args)
     lines += report_q3(stats, args)
-    lines += report_q4(stats, args) 
+    lines += report_q4(stats, args)
+    lines += report_cigar(stats, args) 
     text = "\n".join(lines) + "\n"
 
     # Affichage dans le terminal, ou écriture dans le fichier demandé par -o
