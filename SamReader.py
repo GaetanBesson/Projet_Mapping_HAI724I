@@ -35,7 +35,22 @@ def parse_arguments(argv):
                         help="fichier SAM à analyser")
     parser.add_argument("-o", "--output",
                         help="fichier où écrire le rapport (par défaut : affichage dans le terminal)")
-    return parser.parse_args(argv)
+    parser.add_argument("--min-mapq", type=int, default=0,
+                        help="garder seulement les reads avec MAPQ >= cette valeur (défaut : 0)")
+    parser.add_argument("--max-mapq", type=int, default=255,
+                        help="garder seulement les reads avec MAPQ <= cette valeur (défaut : 255)")
+    parser.add_argument("--fully-mapped", action="store_true",
+                        help="garder seulement les reads entièrement mappés (CIGAR sans S, H, I, D...)")
+    parser.add_argument("--proper-pair", action="store_true",
+                        help="garder seulement les reads en paire correcte (bit 2 du FLAG)")
+    args = parser.parse_args(argv)
+
+    # Vérification des valeurs de MAPQ (entre 0 et 255, min <= max)
+    if not 0 <= args.min_mapq <= 255 or not 0 <= args.max_mapq <= 255:
+        parser.error("--min-mapq et --max-mapq doivent être entre 0 et 255")
+    if args.min_mapq > args.max_mapq:
+        parser.error("--min-mapq ne peut pas être plus grand que --max-mapq")
+    return args
 
 
 def check_input_file(path):
@@ -302,8 +317,24 @@ def report_cigar(stats, args):
 
 
 def passes_filters(record, args):
-    # Filtres de sélection (version provisoire : tout est accepté, à remplacer par Milena)
+    # Filtres de sélection : renvoie False si la ligne doit être ignorée
+    if record["mapq"] < args.min_mapq:
+        return False
+    if record["mapq"] > args.max_mapq:
+        return False
+    if args.proper_pair and not record["flag"] & 2:
+        return False
+    if args.fully_mapped and mapping_status(record) != "entièrement mappé":
+        return False
     return True
+
+
+def report_filters(args):
+    # Rappel des filtres actifs en tête du rapport
+    return ["=== Filtres appliqués ===",
+            f"MAPQ entre {args.min_mapq} et {args.max_mapq}",
+            f"Reads entièrement mappés seulement : {'oui' if args.fully_mapped else 'non'}",
+            f"Paires correctes seulement : {'oui' if args.proper_pair else 'non'}"]
 
 
 def analyse_sam(path, args):
@@ -334,6 +365,7 @@ def analyse_sam(path, args):
 def write_report(stats, args):
     # Assemblage des sections du rapport
     lines = []
+    lines += report_filters(args) 
     lines += report_q1(stats, args)
     lines += report_q2(stats, args)
     lines += report_q3(stats, args)

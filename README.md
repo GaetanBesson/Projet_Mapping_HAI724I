@@ -41,6 +41,10 @@ Placer le fichier `mapping.sam` dans le dossier `data/`. Il n'est pas versionné
 | `-i`, `--input` | fichier SAM à analyser (obligatoire) |
 | `-o`, `--output` | fichier où écrire le rapport (facultatif ; sinon affichage dans le terminal) |
 | `-h`, `--help` | affiche l'aide |
+| `--min-mapq N` | garder seulement les reads avec MAPQ ≥ N (défaut : 0) |
+| `--max-mapq N` | garder seulement les reads avec MAPQ ≤ N (défaut : 255) |
+| `--fully-mapped` | garder seulement les reads entièrement mappés |
+| `--proper-pair` | garder seulement les reads en paire correcte (bit 2) |
 
 Le script s'arrête avec un message d'erreur si le fichier d'entrée n'existe pas, est vide ou n'est pas au format SAM.
 
@@ -76,4 +80,4 @@ Pour ajouter un module, il suffit d'écrire ces trois fonctions et de les appele
 - [x] Q3 : répartition le long de la référence
 - [x] Q4 : qualité de mapping (MAPQ)
 - [x] Analyse des CIGAR
-- [ ] Filtres (`--min-mapq`, `--max-mapq`, `--fully-mapped`, `--proper-pair`)
+- [x] Filtres (`--min-mapq`, `--max-mapq`, `--fully-mapped`, `--proper-pair`)
