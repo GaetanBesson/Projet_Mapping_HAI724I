@@ -2,8 +2,8 @@
 
 __authors__ = ("Gaetan Besson", "Milena Daher")
 __contact__ = ("gaetan.besson@etu.umontpellier.fr", "milena-martina.daher-correia@etu.umontpellier.fr")
-__version__ = "0.1.0"
-__date__ = "2026-12-08"
+__version__ = "1.0.0"
+__date__ = "2026-12-14"
 
 import sys
 import argparse
