@@ -54,20 +54,56 @@ def parse_sam_line(line):
         "seq": columns[9],
     }
     return record
+
 def init_q1(stats):
-    # Q1 : création des compteurs (pour l'instant : nombre total de lignes)
+    # Q1 : compteurs des types de lignes et des reads mappés / non mappés
     stats["nb_lines"] = 0
+    stats["nb_secondary"] = 0
+    stats["nb_supplementary"] = 0
+    stats["nb_reads"] = 0
+    stats["nb_mapped"] = 0
+    stats["nb_unmapped"] = 0
 
 
 def update_q1(stats, record, args):
-    # Q1 : mise à jour des compteurs pour un record
+    flag = record["flag"]
+
+    # Comptage de chaque ligne ; les lignes secondaires et supplémentaires sont mises à part
     stats["nb_lines"] += 1
+    if flag & 256:
+        stats["nb_secondary"] += 1
+        return
+    if flag & 2048:
+        stats["nb_supplementary"] += 1
+        return
+
+    # Ligne principale : un read unique, mappé ou non (bit 4)
+    stats["nb_reads"] += 1
+    if flag & 4:
+        stats["nb_unmapped"] += 1
+    else:
+        stats["nb_mapped"] += 1
+
+
+def percent(part, total):
+    # Pourcentage arrondi à 2 décimales, protégé contre la division par zéro
+    if total == 0:
+        return 0.0
+    return round(100 * part / total, 2)
 
 
 def report_q1(stats, args):
-    # Q1 : lignes de texte de la section du rapport
-    return ["Lignes d'alignement analysées : " + str(stats["nb_lines"])]
-
+    # Q1 : section du rapport
+    reads = stats["nb_reads"]
+    return [
+        "=== Q1 : combien de reads sont mappés ? ===",
+        f"Lignes d'alignement lues : {stats['nb_lines']}",
+        f"  dont secondaires (256) : {stats['nb_secondary']}",
+        f"  dont supplémentaires (2048) : {stats['nb_supplementary']}",
+        f"Reads (lignes principales) : {reads}",
+        f"  mappés : {stats['nb_mapped']} ({percent(stats['nb_mapped'], reads)} %)",
+        f"  non mappés : {stats['nb_unmapped']} ({percent(stats['nb_unmapped'], reads)} %)",
+    ]
 
 def passes_filters(record, args):
     # Filtres de sélection (version provisoire : tout est accepté, à remplacer par Milena)
