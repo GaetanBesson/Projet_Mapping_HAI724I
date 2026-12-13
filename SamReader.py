@@ -131,6 +131,27 @@ def report_q1(stats, args):
         f"  aucun read mappé : {stats['nb_pairs_none_mapped']} ({percent(stats['nb_pairs_none_mapped'], pairs)} %)",
     ]
 
+def init_q2(stats):
+    # Q2 : compteur du nombre de lignes pour chaque valeur de FLAG
+    stats["flag_counts"] = {}
+
+
+def update_q2(stats, record, args):
+    # Q2 : ajout de la ligne au compteur de son FLAG (création du compteur si FLAG nouveau)
+    flag = record["flag"]
+    stats["flag_counts"][flag] = stats["flag_counts"].get(flag, 0) + 1
+
+
+def report_q2(stats, args):
+    # Q2 : tableau des FLAG, du plus fréquent au moins fréquent
+    counts = stats["flag_counts"]
+    total = sum(counts.values())
+    lines = ["=== Q2 : comment les reads sont-ils mappés ? ===",
+             "FLAG\tnombre\t%"]
+    for flag in sorted(counts, key=counts.get, reverse=True):
+        lines.append(f"{flag}\t{counts[flag]}\t{percent(counts[flag], total)}")
+    return lines
+
 def passes_filters(record, args):
     # Filtres de sélection (version provisoire : tout est accepté, à remplacer par Milena)
     return True
@@ -140,6 +161,7 @@ def analyse_sam(path, args):
     # Création des compteurs de chaque module d'analyse
     stats = {}
     init_q1(stats)
+    init_q2(stats)
 
     # Parcours unique du fichier : chaque record est transmis à chaque module
     with open(path) as sam_file:
@@ -150,6 +172,7 @@ def analyse_sam(path, args):
             if not passes_filters(record, args):
                 continue
             update_q1(stats, record, args)
+            update_q2(stats, record, args)
     return stats
 
 
@@ -157,6 +180,7 @@ def write_report(stats, args):
     # Assemblage des sections du rapport
     lines = []
     lines += report_q1(stats, args)
+    lines += report_q2(stats, args)
     text = "\n".join(lines) + "\n"
 
     # Affichage dans le terminal, ou écriture dans le fichier demandé par -o
