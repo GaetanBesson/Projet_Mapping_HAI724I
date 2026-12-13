@@ -73,7 +73,7 @@ Pour ajouter un module, il suffit d'écrire ces trois fonctions et de les appele
 - [x] Lecture et vérification du fichier, options `-i`, `-o`, `-h`
 - [x] Q1 : reads mappés et non mappés, paires
 - [x] Q2 : répartition par FLAG, écriture binaire et traduction des bits
-- [ ] Q3 : répartition le long de la référence
-- [ ] Q4 : qualité de mapping (MAPQ)
-- [ ] Analyse des CIGAR
+- [x] Q3 : répartition le long de la référence
+- [x] Q4 : qualité de mapping (MAPQ)
+- [x] Analyse des CIGAR
 - [ ] Filtres (`--min-mapq`, `--max-mapq`, `--fully-mapped`, `--proper-pair`)
