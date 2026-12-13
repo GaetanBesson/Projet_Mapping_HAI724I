@@ -174,6 +174,35 @@ def report_q2(stats, args):
                      f"{percent(counts[flag], total)}\t{describe_flag(flag)}")
     return lines
 
+WINDOW = 10000   # <- REMPLACER si besoin : taille des fenêtres en pb
+                 #    (la référence fait 1000000 pb : voir @SQ LN: dans le fichier SAM)
+
+def init_q3(stats):
+    # Q3 : compteur (référence, numéro de fenêtre) -> nombre de reads
+    stats["window_counts"] = {}
+
+def update_q3(stats, record, args):
+    # On ignore les reads non mappés (pas de position) et les lignes secondaires / supplémentaires
+    if record["flag"] & 4 or record["flag"] & 256 or record["flag"] & 2048:
+        return
+    key = (record["rname"], record["pos"] // WINDOW)   # ex. pos 658711 -> fenêtre 65
+    stats["window_counts"][key] = stats["window_counts"].get(key, 0) + 1
+
+def report_q3(stats, args):
+    # Q3 : tableau des fenêtres, puis un résumé pour juger l'homogénéité
+    counts = stats["window_counts"]
+    lines = ["=== Q3 : où les reads sont-ils mappés ? ===",
+             f"Taille des fenêtres : {WINDOW} pb",
+             "référence\tdébut\tfin\tnombre"]
+    for rname, w in sorted(counts):
+        lines.append(f"{rname}\t{w*WINDOW+1}\t{(w+1)*WINDOW}\t{counts[(rname, w)]}")
+    values = list(counts.values())
+    if values:
+        lines.append(f"Fenêtres avec au moins un read : {len(values)}")
+        lines.append(f"Reads par fenêtre : min {min(values)}, max {max(values)}, "
+                     f"moyenne {round(sum(values) / len(values), 2)}")
+    return lines
+
 def passes_filters(record, args):
     # Filtres de sélection (version provisoire : tout est accepté, à remplacer par Milena)
     return True
@@ -184,6 +213,7 @@ def analyse_sam(path, args):
     stats = {}
     init_q1(stats)
     init_q2(stats)
+    init_q3(stats)  
 
     # Parcours unique du fichier : chaque record est transmis à chaque module
     with open(path) as sam_file:
@@ -195,6 +225,7 @@ def analyse_sam(path, args):
                 continue
             update_q1(stats, record, args)
             update_q2(stats, record, args)
+            update_q3(stats, record, args)    # nouveau
     return stats
 
 
@@ -203,6 +234,7 @@ def write_report(stats, args):
     lines = []
     lines += report_q1(stats, args)
     lines += report_q2(stats, args)
+    lines += report_q3(stats, args) 
     text = "\n".join(lines) + "\n"
 
     # Affichage dans le terminal, ou écriture dans le fichier demandé par -o
