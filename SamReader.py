@@ -73,7 +73,7 @@ def check_input_file(path):
                 sys.exit(f"Erreur : '{path}' n'est pas au format SAM (moins de 11 colonnes).")
             break
 
-        
+
 def parse_sam_line(line):
     # Découpage de la ligne en colonnes (séparateur : tabulation)
     columns = line.rstrip("\n").split("\t")
@@ -126,7 +126,7 @@ def update_q1(stats, record, args):
     else:
         stats["nb_mapped"] += 1
 
-        # Paires : chaque paire est comptée une seule fois, depuis son premier read (bit 64)
+    # Paires : chaque paire est comptée une seule fois, depuis son premier read (bit 64)
     if flag & 1 and flag & 64:
         stats["nb_pairs"] += 1
         read_unmapped = flag & 4
@@ -173,7 +173,7 @@ def init_q2(stats):
     # Q2 : compteur du nombre de lignes pour chaque valeur de FLAG
     stats["flag_counts"] = {}
 
-    
+
 def describe_flag(flag):
     # Traduction d'un FLAG en liste des propriétés dont le bit est présent
     meanings = []
@@ -188,7 +188,7 @@ def update_q2(stats, record, args):
     flag = record["flag"]
     stats["flag_counts"][flag] = stats["flag_counts"].get(flag, 0) + 1
 
-    
+
 def report_q2(stats, args):
     # Q2 : tableau des FLAG, du plus fréquent au moins fréquent, avec leur traduction
     counts = stats["flag_counts"]
@@ -201,15 +201,15 @@ def report_q2(stats, args):
     return lines
 
 
-WINDOW = 10000   # <- REMPLACER si besoin : taille des fenêtres en pb
-                 #    (la référence fait 1000000 pb : voir @SQ LN: dans le fichier SAM)
+# Q3 : taille des fenêtres le long de la référence, en paires de bases
+WINDOW = 10000
 
-                 
+
 def init_q3(stats):
     # Q3 : compteur (référence, numéro de fenêtre) -> nombre de reads
     stats["window_counts"] = {}
 
-    
+
 def update_q3(stats, record, args):
     # On ignore les reads non mappés (pas de position) et les lignes secondaires / supplémentaires
     if record["flag"] & 4 or record["flag"] & 256 or record["flag"] & 2048:
@@ -217,7 +217,7 @@ def update_q3(stats, record, args):
     key = (record["rname"], (record["pos"] - 1) // WINDOW)
     stats["window_counts"][key] = stats["window_counts"].get(key, 0) + 1
 
-    
+
 def report_q3(stats, args):
     # Q3 : tableau des fenêtres, puis un résumé pour juger l'homogénéité
     counts = stats["window_counts"]
@@ -234,7 +234,8 @@ def report_q3(stats, args):
     return lines
 
 
-MAPQ_CLASSES = [(0, 0), (1, 29), (30, 59), (60, 60)]   # <- REMPLACER si vous voulez d'autres classes
+# Q4 : classes de MAPQ (borne basse, borne haute), bornes incluses
+MAPQ_CLASSES = [(0, 0), (1, 29), (30, 59), (60, 60)]
 
 
 def init_q4(stats):
@@ -243,7 +244,7 @@ def init_q4(stats):
     stats["mapq_sum"] = 0
     stats["mapq_n"] = 0
 
-    
+
 def update_q4(stats, record, args):
     # Seulement les lignes principales mappées (le MAPQ d'un read non mappé n'a pas de sens)
     if record["flag"] & 4 or record["flag"] & 256 or record["flag"] & 2048:
@@ -253,7 +254,7 @@ def update_q4(stats, record, args):
     stats["mapq_sum"] += mapq
     stats["mapq_n"] += 1
 
-    
+
 def report_q4(stats, args):
     # Q4 : MAPQ moyen puis répartition par classe
     counts = stats["mapq_counts"]
@@ -279,7 +280,8 @@ def mapping_status(record):
     if record["flag"] & 4 or record["cigar"] == "*":
         return "non mappé"
     ops = {op for n, op in parse_cigar(record["cigar"])}
-    if ops <= {"M", "=", "X"}:     # <- votre définition de "entièrement mappé" (à justifier dans le rapport)
+    # Entièrement mappé : uniquement des M, = ou X (aucun clipping, aucune insertion ni délétion)
+    if ops <= {"M", "=", "X"}:
         return "entièrement mappé"
     return "partiellement mappé"
 
@@ -290,7 +292,7 @@ def init_cigar(stats):
     stats["pending_mates"] = {}        # qname -> statut du 1er read vu, en attente de son mate
     stats["pair_status_counts"] = {}   # "statut read A / statut read B" -> nombre de paires
 
-    
+
 def update_cigar(stats, record, args):
     # Seulement les lignes principales (un read = une ligne)
     if record["flag"] & 256 or record["flag"] & 2048:
@@ -314,7 +316,7 @@ def update_cigar(stats, record, args):
         else:
             stats["pending_mates"][name] = status
 
-            
+
 def report_cigar(stats, args):
     reads = sum(stats["status_counts"].values())
     lines = ["=== Analyse des CIGAR : reads mal mappés ==="]
@@ -365,7 +367,7 @@ def analyse_sam(path, args):
     init_q2(stats)
     init_q3(stats)
     init_q4(stats)
-    init_cigar(stats)  
+    init_cigar(stats)
 
     # Parcours unique du fichier : chaque record est transmis à chaque module
     with open(path) as sam_file:
@@ -377,21 +379,21 @@ def analyse_sam(path, args):
                 continue
             update_q1(stats, record, args)
             update_q2(stats, record, args)
-            update_q3(stats, record, args)    # nouveau
-            update_q4(stats, record, args)    # nouveau
-            update_cigar(stats, record, args) # nouveau
+            update_q3(stats, record, args)
+            update_q4(stats, record, args)
+            update_cigar(stats, record, args)
     return stats
 
 
 def write_report(stats, args):
     # Assemblage des sections du rapport
     lines = []
-    lines += report_filters(args) 
+    lines += report_filters(args)
     lines += report_q1(stats, args)
     lines += report_q2(stats, args)
     lines += report_q3(stats, args)
     lines += report_q4(stats, args)
-    lines += report_cigar(stats, args) 
+    lines += report_cigar(stats, args)
     text = "\n".join(lines) + "\n"
 
     # Affichage dans le terminal, ou écriture dans le fichier demandé par -o
@@ -404,7 +406,7 @@ def write_report(stats, args):
         with open(args.output, "w") as out_file:
             out_file.write(text)
 
-            
+
 def main(argv):
     # Lecture des options et vérification du fichier d'entrée
     args = parse_arguments(argv)
