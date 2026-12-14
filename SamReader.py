@@ -235,7 +235,7 @@ def report_q3(stats, args):
 
 
 # Q4 : classes de MAPQ (borne basse, borne haute), bornes incluses
-MAPQ_CLASSES = [(0, 0), (1, 29), (30, 59), (60, 60)]
+MAPQ_CLASSES = [(0, 0), (1, 29), (30, 59), (60, 254)]
 
 
 def init_q4(stats):
@@ -251,22 +251,30 @@ def update_q4(stats, record, args):
         return
     mapq = record["mapq"]
     stats["mapq_counts"][mapq] = stats["mapq_counts"].get(mapq, 0) + 1
-    stats["mapq_sum"] += mapq
-    stats["mapq_n"] += 1
+
+    # MAPQ 255 = qualité non disponible (spec SAM) : exclu de la moyenne
+    if mapq != 255:
+        stats["mapq_sum"] += mapq
+        stats["mapq_n"] += 1
 
 
 def report_q4(stats, args):
     # Q4 : MAPQ moyen puis répartition par classe
     counts = stats["mapq_counts"]
-    n = stats["mapq_n"]
+    total = sum(counts.values())   # tous les reads mappés, 255 compris
+    n = stats["mapq_n"]            # reads dont le MAPQ est disponible
     lines = ["=== Q4 : avec quelle qualité les reads sont-ils mappés ? ===",
-             f"Reads mappés pris en compte : {n}"]
+             f"Reads mappés pris en compte : {total}"]
     if n:
-        lines.append(f"MAPQ moyen : {round(stats['mapq_sum'] / n, 2)}")
+        lines.append(f"MAPQ moyen (hors 255) : {round(stats['mapq_sum'] / n, 2)}")
     lines.append("classe MAPQ\tnombre\t%")
     for low, high in MAPQ_CLASSES:
         nb = sum(c for m, c in counts.items() if low <= m <= high)
-        lines.append(f"{low}-{high}\t{nb}\t{percent(nb, n)}")
+        lines.append(f"{low}-{high}\t{nb}\t{percent(nb, total)}")
+
+    # Ligne à part pour MAPQ 255, même si elle vaut 0 : on montre qu'on l'a vérifié
+    nb_255 = counts.get(255, 0)
+    lines.append(f"255 (non disponible)\t{nb_255}\t{percent(nb_255, total)}")
     return lines
 
 
