@@ -236,20 +236,39 @@ def update_q3(stats, record, args):
 
 
 def report_q3(stats, args):
-    # Q3 : tableau des fenêtres, puis un résumé pour juger l'homogénéité
+    # Q3 : nombre de reads par fenêtre, fenêtres vides comprises, puis résumé d'homogénéité
     counts = stats["window_counts"]
     lines = ["=== Q3 : où les reads sont-ils mappés ? ===",
-             f"Taille des fenêtres : {WINDOW} pb",
-             "référence\tdébut\tfin\tnombre"]
-    for rname, length in stats["ref_lengths"].items():
-            lines.append(f"Longueur de {rname} : {length} pb")
-    for rname, w in sorted(counts):
-        lines.append(f"{rname}\t{w*WINDOW+1}\t{(w+1)*WINDOW}\t{counts[(rname, w)]}")
-    values = list(counts.values())
-    if values:
-        lines.append(f"Fenêtres avec au moins un read : {len(values)}")
+             f"Taille des fenêtres : {WINDOW} pb"]
+
+    # Longueur de chaque référence : celle de l'en-tête (@SQ) ; sinon, faute de mieux,
+    # la fin de la dernière fenêtre où un read est tombé
+    lengths = dict(stats["ref_lengths"])
+    for rname, w in counts:
+        if rname not in stats["ref_lengths"]:
+            lengths[rname] = max(lengths.get(rname, 0), (w + 1) * WINDOW)
+
+    for rname, length in lengths.items():
+        # Nombre de fenêtres arrondi au supérieur : la dernière peut être plus courte
+        nb_windows = (length + WINDOW - 1) // WINDOW
+        values = [counts.get((rname, w), 0) for w in range(nb_windows)]
+        total = sum(values)
+
+        lines.append(f"--- {rname} ({length} pb) : {total} reads ---")
+        lines.append("début\tfin\tnombre")
+        for w in range(nb_windows):
+            end = min((w + 1) * WINDOW, length)
+            lines.append(f"{w * WINDOW + 1}\t{end}\t{values[w]}")
+
+        # Homogénéité : dispersion du nombre de reads entre fenêtres
+        mean = total / nb_windows
+        std = (sum((v - mean) ** 2 for v in values) / nb_windows) ** 0.5
+        lines.append(f"Fenêtres : {nb_windows}, dont vides : {values.count(0)}")
         lines.append(f"Reads par fenêtre : min {min(values)}, max {max(values)}, "
-                     f"moyenne {round(sum(values) / len(values), 2)}")
+                     f"moyenne {round(mean, 2)}, écart-type {round(std, 2)}")
+        lines.append(f"Coefficient de variation (écart-type / moyenne) : {percent(std, mean)} %")
+        lines.append(f"CV attendu si les reads tombaient au hasard (1 / racine de la moyenne) : "
+                     f"{percent(1, mean ** 0.5)} %")
     return lines
 
 
