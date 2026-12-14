@@ -142,7 +142,7 @@ def update_q1(stats, record, args):
 
 
 def percent(part, total):
-    # Pourcentage arrondi à 2 décimales, protégé contre la division par zéro
+    # Pourcentage arrondi à 4 décimales, protégé contre la division par zéro
     if total == 0:
         return 0.0
     return round(100 * part / total, 4)
@@ -262,8 +262,7 @@ def report_q4(stats, args):
              f"Reads mappés pris en compte : {n}"]
     if n:
         lines.append(f"MAPQ moyen : {round(stats['mapq_sum'] / n, 2)}")
-    lines.a
-    ppend("classe MAPQ\tnombre\t%")
+    lines.append("classe MAPQ\tnombre\t%")
     for low, high in MAPQ_CLASSES:
         nb = sum(c for m, c in counts.items() if low <= m <= high)
         lines.append(f"{low}-{high}\t{nb}\t{percent(nb, n)}")
