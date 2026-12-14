@@ -1,4 +1,4 @@
-# Projet-mapping-
+# SamReader
 
 Authors: Gaetan Besson & Milena Daher (M1 Bioinformatique, UE HAI724I)
 
@@ -22,7 +22,7 @@ Le script est écrit en Python 3, sans bibliothèque externe et sans samtools.
 ## Installation
 
 ```
-git clone git@github.com:GaetanBesson/Projet_Mapping_HAI724I.git
+git clone https://github.com/GaetanBesson/Projet_Mapping_HAI724I.git
 cd Projet_Mapping_HAI724I
 ```
 
@@ -51,7 +51,7 @@ Le script s'arrête avec un message d'erreur si le fichier d'entrée n'existe pa
 ## Contenu du dépôt
 
 - `SamReader.py` : le script
-- `data/test.sam` : petit fichier de test (les 1000 premiers alignements de `mapping.sam` et 20 reads non mappés)
+- `data/test.sam` : petit fichier de test (les 1000 premiers alignements de `mapping.sam`, 20 reads non mappés et 3 paires rares : un seul read mappé, soft-clipping, indel)
 - `.gitignore` : exclut les gros fichiers SAM, les résultats (`results/`) et les fichiers temporaires
 
 ## Organisation du code
@@ -71,6 +71,18 @@ Chaque question est traitée par un module de trois fonctions :
 - `report_xxx(stats, args)` : renvoie les lignes de texte de sa section du rapport
 
 Pour ajouter un module, il suffit d'écrire ces trois fonctions et de les appeler dans `analyse_sam` et `write_report`.
+
+
+## Choix d'analyse
+
+- **Reads comptés** : seules les lignes principales sont comptées comme des reads ; les alignements secondaires (FLAG 256) et supplémentaires (FLAG 2048) sont comptés à part.
+- **Paires** : chaque paire est comptée une seule fois, depuis son premier read (FLAG 64).
+- **Entièrement mappé** : CIGAR composé uniquement de `M`, `=` ou `X`, donc sans clipping, insertion ni délétion.
+- **Fenêtres (Q3)** : 10 000 pb, positions en base 1. La longueur de la référence est lue dans l'en-tête (`@SQ LN:`), ce qui permet d'afficher les fenêtres sans aucun read.
+- **Homogénéité (Q3)** : le coefficient de variation observé (écart-type / moyenne) est comparé à celui d'une répartition aléatoire uniforme (loi de Poisson : 1 / racine de la moyenne).
+- **MAPQ 255 (Q4)** : signifie « qualité non disponible » dans la spécification SAM ; ces reads sont comptés à part et exclus du MAPQ moyen.
+- **Filtres** : appliqués avant toute analyse ; un read filtré n'apparaît dans aucune section du rapport.
+
 
 ## Avancement
 
