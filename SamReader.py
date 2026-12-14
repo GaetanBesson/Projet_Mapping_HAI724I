@@ -214,7 +214,7 @@ def update_q3(stats, record, args):
     # On ignore les reads non mappés (pas de position) et les lignes secondaires / supplémentaires
     if record["flag"] & 4 or record["flag"] & 256 or record["flag"] & 2048:
         return
-    key = (record["rname"], record["pos"] // WINDOW)   # ex. pos 658711 -> fenêtre 65
+    key = (record["rname"], (record["pos"] - 1) // WINDOW)
     stats["window_counts"][key] = stats["window_counts"].get(key, 0) + 1
 
     
@@ -234,7 +234,7 @@ def report_q3(stats, args):
     return lines
 
 
-MAPQ_CLASSES = [(0, 0), (1, 29), (30, 59), (60, 255)]   # <- REMPLACER si vous voulez d'autres classes
+MAPQ_CLASSES = [(0, 0), (1, 29), (30, 59), (60, 60)]   # <- REMPLACER si vous voulez d'autres classes
 
 
 def init_q4(stats):
@@ -333,7 +333,7 @@ def report_cigar(stats, args):
         nb = stats["pair_status_counts"][pair]
         lines.append(f"{pair} : {nb} ({percent(nb, pairs)} %)")
     if stats["pending_mates"]:
-        lines.append(f"Reads dont le mate est absent du fichier : {len(stats['pending_mates'])}")
+        lines.append(f"Reads dont le mate est absent ou filtré : {len(stats['pending_mates'])}")
     return lines
 
 
