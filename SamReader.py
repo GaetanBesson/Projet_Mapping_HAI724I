@@ -205,9 +205,26 @@ def report_q2(stats, args):
 WINDOW = 10000
 
 
+def parse_header_line(line, stats):
+    # Ligne @SQ : nom (SN) et longueur (LN) d'une séquence de référence
+    if not line.startswith("@SQ"):
+        return
+    name = None
+    length = None
+    for field in line.rstrip("\n").split("\t")[1:]:
+        if field.startswith("SN:"):
+            name = field[3:]
+        elif field.startswith("LN:"):
+            length = int(field[3:])
+    if name is not None and length is not None:
+        stats["ref_lengths"][name] = length
+
+
 def init_q3(stats):
     # Q3 : compteur (référence, numéro de fenêtre) -> nombre de reads
     stats["window_counts"] = {}
+    # Q3 : longueur de chaque référence, lue dans l'en-tête (@SQ)
+    stats["ref_lengths"] = {}
 
 
 def update_q3(stats, record, args):
@@ -224,6 +241,8 @@ def report_q3(stats, args):
     lines = ["=== Q3 : où les reads sont-ils mappés ? ===",
              f"Taille des fenêtres : {WINDOW} pb",
              "référence\tdébut\tfin\tnombre"]
+    for rname, length in stats["ref_lengths"].items():
+            lines.append(f"Longueur de {rname} : {length} pb")
     for rname, w in sorted(counts):
         lines.append(f"{rname}\t{w*WINDOW+1}\t{(w+1)*WINDOW}\t{counts[(rname, w)]}")
     values = list(counts.values())
@@ -381,6 +400,7 @@ def analyse_sam(path, args):
     with open(path) as sam_file:
         for line in sam_file:
             if line.startswith("@"):
+                parse_header_line(line, stats)
                 continue
             record = parse_sam_line(line)
             if not passes_filters(record, args):
