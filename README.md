@@ -81,7 +81,7 @@ Pour ajouter un module, il suffit d'écrire ces trois fonctions et de les appele
 - **Fenêtres (Q3)** : 10 000 pb, positions en base 1. La longueur de la référence est lue dans l'en-tête (`@SQ LN:`), ce qui permet d'afficher les fenêtres sans aucun read.
 - **Homogénéité (Q3)** : le coefficient de variation observé (écart-type / moyenne) est comparé à celui d'une répartition aléatoire uniforme (loi de Poisson : 1 / racine de la moyenne).
 - **MAPQ 255 (Q4)** : signifie « qualité non disponible » dans la spécification SAM ; ces reads sont comptés à part et exclus du MAPQ moyen.
-- **Filtres** : appliqués avant toute analyse ; un read filtré n'apparaît dans aucune section du rapport.
+- **Filtres** : appliqués avant toute analyse ; un read filtré n'apparaît dans aucune section du rapport. Les filtres MAPQ portent sur la colonne MAPQ telle qu'elle est écrite : un read non mappé a un MAPQ de 0, donc `--max-mapq 29` le conserve et `--min-mapq 1` (ou plus) l'exclut.
 
 
 ## Avancement
