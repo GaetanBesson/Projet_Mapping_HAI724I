@@ -13,22 +13,6 @@ import os
 import re
 
 
-# Signification de chaque bit du FLAG (spécification SAMv1, section 1.4)
-FLAG_BITS = [
-    (1, "apparié"),
-    (2, "paire correcte"),
-    (4, "non mappé"),
-    (8, "mate non mappé"),
-    (16, "brin reverse"),
-    (32, "mate brin reverse"),
-    (64, "1er de la paire"),
-    (128, "2e de la paire"),
-    (256, "secondaire"),
-    (512, "échec contrôle qualité"),
-    (1024, "duplicat PCR ou optique"),
-    (2048, "supplémentaire"),
-]
-
 
 def parse_arguments(argv):
     # Définition des options acceptées par le script (-h est ajouté automatiquement)
@@ -71,6 +55,10 @@ def check_input_file(path):
             columns = line.rstrip("\n").split("\t")
             if len(columns) < 11:
                 sys.exit(f"Erreur : '{path}' n'est pas au format SAM (moins de 11 colonnes).")
+                # break : on sort de la boucle dès la 1re ligne d'alignement vérifiée.
+                # Sans lui, la boucle continuerait jusqu'à la fin du fichier et lirait
+                # toutes les lignes pour rien, alors qu'analyse_sam les relit ensuite.
+                # Une seule ligne suffit pour vérifier le format : gain de temps sur les gros fichiers.
             break
 
 
@@ -170,34 +158,50 @@ def report_q1(stats, args):
 
 
 def init_q2(stats):
-    # Q2 : compteur du nombre de lignes pour chaque valeur de FLAG
-    stats["flag_counts"] = {}
+    # Q2 : compteur situation de la paire -> nombre de paires
+    stats["pair_situations"] = {}
 
 
-def describe_flag(flag):
-    # Traduction d'un FLAG en liste des propriétés dont le bit est présent
-    meanings = []
-    for bit, meaning in FLAG_BITS:
-        if flag & bit:
-            meanings.append(meaning)
-    return ", ".join(meanings)
+def pair_situation(flag):
+    # Traduction du FLAG du 1er read en situation biologique de la paire
+    read_unmapped = flag & 4
+    mate_unmapped = flag & 8
+    if read_unmapped and mate_unmapped:
+        return "aucun read mappé"
+    if read_unmapped or mate_unmapped:
+        return "un seul read mappé"
+    if not flag & 2:
+        return "paire discordante (variant structural possible)"
+    strand = "brin -" if flag & 16 else "brin +"
+    return f"paire correcte, fragment issu du {strand}"
 
 
 def update_q2(stats, record, args):
-    # Q2 : ajout de la ligne au compteur de son FLAG (création du compteur si FLAG nouveau)
+    # Chaque paire est comptée une seule fois, depuis son 1er read (bits 1 et 64),
+    # sur les lignes principales seulement (comme en Q1)
     flag = record["flag"]
-    stats["flag_counts"][flag] = stats["flag_counts"].get(flag, 0) + 1
+    if flag & 256 or flag & 2048:
+        return
+    if not (flag & 1 and flag & 64):
+        return
+    situation = pair_situation(flag)
+    stats["pair_situations"][situation] = stats["pair_situations"].get(situation, 0) + 1
 
 
 def report_q2(stats, args):
-    # Q2 : tableau des FLAG, du plus fréquent au moins fréquent, avec leur traduction
-    counts = stats["flag_counts"]
+    # Q2 : situations des paires, de la plus fréquente à la moins fréquente
+    counts = stats["pair_situations"]
     total = sum(counts.values())
-    lines = ["=== Q2 : comment les reads sont-ils mappés ? ===",
-             "FLAG\tbinaire\tnombre\t%\tsignification"]
-    for flag in sorted(counts, key=counts.get, reverse=True):
-        lines.append(f"{flag}\t{format(flag, '012b')}\t{counts[flag]}\t"
-                     f"{percent(counts[flag], total)}\t{describe_flag(flag)}")
+    lines = ["=== Q2 : comment les paires de reads sont-elles mappées ? ==="]
+    for situation in sorted(counts, key=counts.get, reverse=True):
+        lines.append(f"{situation} : {counts[situation]} ({percent(counts[situation], total)} %)")
+
+    # Brin d'origine des paires correctes : environ 50/50 attendu
+    plus = counts.get("paire correcte, fragment issu du brin +", 0)
+    minus = counts.get("paire correcte, fragment issu du brin -", 0)
+    lines.append(f"Brin d'origine, sur les {plus + minus} paires correctes seulement : "
+                 f"{percent(plus, plus + minus)} % brin +, "
+                 f"{percent(minus, plus + minus)} % brin -, attendu environ 50/50")
     return lines
 
 
@@ -271,9 +275,13 @@ def report_q3(stats, args):
                      f"{percent(1, mean ** 0.5)} %")
     return lines
 
-
-# Q4 : classes de MAPQ (borne basse, borne haute), bornes incluses
-MAPQ_CLASSES = [(0, 0), (1, 29), (30, 59), (60, 254)]
+# Q4 : classes de MAPQ (borne basse, borne haute, libellé), bornes incluses
+MAPQ_CLASSES = [
+    (0, 0, "< 1 (multi-mappés)"),
+    (1, 29, "1-29"),
+    (30, 59, "30-59"),
+    (60, 254, "60-254"),
+]
 
 
 def init_q4(stats):
@@ -305,10 +313,10 @@ def report_q4(stats, args):
              f"Reads mappés pris en compte : {total}"]
     if n:
         lines.append(f"MAPQ moyen (hors 255) : {round(stats['mapq_sum'] / n, 2)}")
-    lines.append("classe MAPQ\tnombre\t%")
-    for low, high in MAPQ_CLASSES:
+        lines.append("classe MAPQ\tnombre\t%")
+    for low, high, label in MAPQ_CLASSES:
         nb = sum(c for m, c in counts.items() if low <= m <= high)
-        lines.append(f"{low}-{high}\t{nb}\t{percent(nb, total)}")
+        lines.append(f"{label}\t{nb}\t{percent(nb, total)}")
 
     # Ligne à part pour MAPQ 255, même si elle vaut 0 : on montre qu'on l'a vérifié
     nb_255 = counts.get(255, 0)
