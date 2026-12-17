@@ -55,10 +55,10 @@ def check_input_file(path):
             columns = line.rstrip("\n").split("\t")
             if len(columns) < 11:
                 sys.exit(f"Erreur : '{path}' n'est pas au format SAM (moins de 11 colonnes).")
-                # break : on sort de la boucle dès la 1re ligne d'alignement vérifiée.
-                # Sans lui, la boucle continuerait jusqu'à la fin du fichier et lirait
-                # toutes les lignes pour rien, alors qu'analyse_sam les relit ensuite.
-                # Une seule ligne suffit pour vérifier le format : gain de temps sur les gros fichiers.
+            # break : on sort de la boucle dès la 1re ligne d'alignement vérifiée.
+            # Sans lui, la boucle continuerait jusqu'à la fin du fichier et lirait
+            # toutes les lignes pour rien, alors qu'analyse_sam les relit ensuite.
+            # Une seule ligne suffit pour vérifier le format : gain de temps sur les gros fichiers.
             break
 
 
@@ -313,7 +313,7 @@ def report_q4(stats, args):
              f"Reads mappés pris en compte : {total}"]
     if n:
         lines.append(f"MAPQ moyen (hors 255) : {round(stats['mapq_sum'] / n, 2)}")
-        lines.append("classe MAPQ\tnombre\t%")
+    lines.append("classe MAPQ\tnombre\t%")
     for low, high, label in MAPQ_CLASSES:
         nb = sum(c for m, c in counts.items() if low <= m <= high)
         lines.append(f"{label}\t{nb}\t{percent(nb, total)}")
